@@ -1,0 +1,25 @@
+# Liner change mid-reach: two dispersion segments share one conservative joint
+# flux. Monitoring sites sit on both sides of each physical joint coordinate.
+drainage 1
+run 0.5 0.35 200000
+node entry inlet
+node bay junction
+node far outlet
+reach trunk entry bay 48 3 1.1 0.04
+joint trunk 1.62 0.003
+reach spur bay far 40 2.5 1 0.02
+joint spur 1.1 0.006
+site upstream trunk 1.2 0.3
+site seam trunk 1.62 0.3
+site downstream trunk 2.1 0.3
+site tail spur 1.8 0.3
+phase 4
+flow trunk 2
+flow spur 2
+supply entry 1.2
+end
+phase 9
+flow trunk 1.2
+flow spur 1.2
+supply entry 0
+end

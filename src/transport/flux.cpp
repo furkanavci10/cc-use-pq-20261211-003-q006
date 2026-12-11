@@ -42,8 +42,16 @@ void Rates::reset() {
 Operator::Operator(const Scenario& s) : scenario_(s), node_mass_(s.nodes.size()),
     node_water_(s.nodes.size()), outgoing_face_(s.reaches.size()) {
     Index widest = 0;
+    face_dispersion_.assign(s.cells, 0);
     for (const auto& edge : scenario_.reaches) {
         widest = std::max(widest, edge.cells);
+        const auto faces = face_dispersion(edge);
+        double peak = 0;
+        for (Index f = 0; f < edge.cells; ++f) {
+            face_dispersion_[edge.offset + f] = faces[f];
+            peak = std::max(peak, faces[f]);
+        }
+        peak_dispersion_.push_back(peak);
     }
     faces_.resize(widest + 1);
 }
@@ -54,7 +62,7 @@ double Operator::step_limit(const Phase& phase) const {
         const auto& reach = scenario_.reaches[r];
         const double dx = reach.width();
         const double adv = phase.flow[r] / reach.volume();
-        const double diff = 2 * reach.dispersion / (dx * dx);
+        const double diff = 2 * peak_dispersion_[r] / (dx * dx);
         if (adv + diff > 0) {
             limit = std::min(limit, scenario_.cfl / (adv + diff));
         }
@@ -83,7 +91,7 @@ void Operator::evaluate(const Field& state, const Phase& phase, Field& derivativ
         const auto& upstream = scenario_.nodes[reach.from];
         const auto& downstream = scenario_.nodes[reach.to];
         const double q = phase.flow[r];
-        const double div = reach.area * reach.dispersion / reach.width();
+        const double scale = reach.area / reach.width();
         const Index start = reach.offset;
         const Index last = start + reach.cells - 1;
         const bool loop = reach.from == reach.to;
@@ -92,7 +100,7 @@ void Operator::evaluate(const Field& state, const Phase& phase, Field& derivativ
             : node_water_[reach.from] > 0 ? node_mass_[reach.from] / node_water_[reach.from] : 0;
         faces_[0] = q * start_concentration;
         if (loop) {
-            faces_[0] = outgoing_face_[r] - div * (state[start] - state[last]);
+            faces_[0] = outgoing_face_[r] - scale * face_dispersion_[start] * (state[start] - state[last]);
         }
         if (upstream.role == Role::inlet) {
             rates.inlet[reach.from] += faces_[0];
@@ -104,7 +112,8 @@ void Operator::evaluate(const Field& state, const Phase& phase, Field& derivativ
             const double left = f == 1 ? ghost : state[upstream_cell - 1];
             const double center = state[upstream_cell];
             const double right = state[upstream_cell + 1];
-            faces_[f] = q * bounded_face(left, center, right) - div * (right - center);
+            faces_[f] = q * bounded_face(left, center, right)
+                - scale * face_dispersion_[start + f] * (right - center);
         }
         faces_[reach.cells] = loop ? faces_[0] : outgoing_face_[r];
         if (downstream.role == Role::outlet) {

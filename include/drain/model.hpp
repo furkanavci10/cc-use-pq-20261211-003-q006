@@ -28,9 +28,16 @@ struct Reach {
     double area{};
     double dispersion{};
     Index offset{};
+    // Liner joints at physical coordinates, strictly increasing inside (0, length).
+    // The first segment [0, joints[0]) uses `dispersion`; segment k downstream of
+    // joints[k-1] uses joint_dispersion[k-1]. Both lists keep the same length.
+    std::vector<double> joints;
+    std::vector<double> joint_dispersion;
     double width() const { return length / static_cast<double>(cells); }
     double volume() const { return area * width(); }
 };
+
+constexpr Index joint_limit = 64;
 
 struct Initial {
     Index reach;

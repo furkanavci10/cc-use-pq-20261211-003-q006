@@ -111,6 +111,59 @@ void invalid_limits() {
     check::raises<std::runtime_error>([&] { drain::rehearse(config); }, "step budget");
 }
 
+void joints() {
+    const auto s = check::parse(R"(drainage 1
+run 1 0.3 1000
+node up inlet
+node down outlet
+reach duct up down 40 4 1 0.05
+joint duct 1.5 0.01
+joint duct 2.75 0.03
+phase 2
+flow duct 0.5
+supply up 1
+end
+)");
+    check::truth(s.reaches[0].joints.size() == 2, "two joints parsed");
+    check::close(s.reaches[0].joints[0], 1.5, 0, "first joint coordinate");
+    check::close(s.reaches[0].joints[1], 2.75, 0, "second joint coordinate");
+    check::close(s.reaches[0].joint_dispersion[0], 0.01, 0, "first joint dispersion");
+    check::close(s.reaches[0].joint_dispersion[1], 0.03, 0, "second joint dispersion");
+    check::close(s.reaches[0].dispersion, 0.05, 0, "head segment keeps the reach dispersion");
+
+    auto with_joints = [](const std::string& lines) {
+        return check::parse("drainage 1\nrun 1 0.3 1000\nnode up inlet\nnode down outlet\n"
+            "reach duct up down 40 4 1 0.05\n" + lines +
+            "phase 2\nflow duct 0.5\nsupply up 1\nend\n");
+    };
+    check::raises<drain::ConfigError>([&] { with_joints("joint duct 0 0.01\n"); }, "joint");
+    check::raises<drain::ConfigError>([&] { with_joints("joint duct 4 0.01\n"); }, "joint");
+    check::raises<drain::ConfigError>([&] { with_joints("joint duct 4.5 0.01\n"); }, "joint");
+    check::raises<drain::ConfigError>([&] { with_joints("joint duct -0.5 0.01\n"); }, "joint");
+    check::raises<drain::ConfigError>([&] { with_joints("joint duct 1 -0.01\n"); }, "joint");
+    check::raises<drain::ConfigError>([&] { with_joints("joint duct 2 0.01\njoint duct 2 0.02\n"); }, "joint");
+    check::raises<drain::ConfigError>([&] { with_joints("joint duct 2 0.01\njoint duct 1 0.02\n"); }, "joint");
+    check::raises<drain::ConfigError>([&] { with_joints("joint duct 1.5\n"); }, "joint");
+    check::raises<drain::ConfigError>([&] { with_joints("joint nowhere 1 0.01\n"); }, "unknown identifier");
+    check::raises<drain::ConfigError>([&] {
+        check::parse("drainage 1\nrun 1 0.3 1000\nnode up inlet\nnode down outlet\n"
+            "reach duct up down 40 4 1 0.05\nphase 2\nflow duct 0.5\nsupply up 1\nend\n"
+            "joint duct 1 0.01\n");
+    }, "phase");
+    std::string many;
+    for (int j = 1; j <= 65; ++j) {
+        many += "joint duct " + std::to_string(j * 0.05) + " 0.01\n";
+    }
+    check::raises<drain::ConfigError>([&] { with_joints(many); }, "joint");
+
+    auto mismatched = with_joints("joint duct 1.5 0.01\n");
+    mismatched.reaches[0].joint_dispersion.clear();
+    check::raises<drain::ConfigError>([&] { drain::seal_network(mismatched); }, "joint");
+    auto copy = s;
+    drain::seal_network(copy);
+    check::truth(copy.reaches[0].joints == s.reaches[0].joints, "resealing keeps the joints");
+}
+
 void hydraulics() {
     const auto s = check::parse(branch);
     const auto phases = drain::forecast(s);
@@ -140,6 +193,7 @@ int main() {
         parsed();
         invalid_text();
         invalid_limits();
+        joints();
         hydraulics();
         std::cout << "PASS scenario grammar, geometry, route handover and limits\n";
     });

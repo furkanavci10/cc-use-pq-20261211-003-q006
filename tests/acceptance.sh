@@ -2,13 +2,15 @@
 set -eu
 build=$1
 secret_free_dir=$(mktemp -d /tmp/drainage-check.XXXXXX)
-trap 'rm -f "$secret_free_dir/one" "$secret_free_dir/two" "$secret_free_dir/plan" "$secret_free_dir/compare"; rmdir "$secret_free_dir"' EXIT HUP INT TERM
+trap 'rm -f "$secret_free_dir/one" "$secret_free_dir/two" "$secret_free_dir/plan" "$secret_free_dir/compare" "$secret_free_dir/liner"; rmdir "$secret_free_dir"' EXIT HUP INT TERM
 "$build/drainage" --check examples/commission.drain
+"$build/drainage" --check examples/liner.drain
 "$build/drainage" --plan examples/commission.drain > "$secret_free_dir/plan"
 "$build/drainage" examples/commission.drain > "$secret_free_dir/one"
 "$build/drainage" examples/commission.drain > "$secret_free_dir/two"
 cmp "$secret_free_dir/one" "$secret_free_dir/two"
 "$build/drainage" --compare examples/commission.drain examples/commission.drain > "$secret_free_dir/compare"
+"$build/drainage" examples/liner.drain > "$secret_free_dir/liner"
 awk -F, '
 $1=="balance" { if ($3 < 12.499999 || $3 > 12.500001 || $6 < -1e-9 || $6 > 1e-9) exit 1; print; b=1 }
 $1=="phase" { print; p+=1 }
@@ -16,6 +18,10 @@ $1=="site" { if ($8 == "unobserved") exit 1; print; s+=1 }
 END { if (!(b && p==3 && s==3)) exit 1 }' "$secret_free_dir/one"
 awk -F, '$1=="path" { print; p+=1 } END { if (p!=6) exit 1 }' "$secret_free_dir/plan"
 awk -F, '$1=="outlet" { if ($5!=0 || $6!=0) exit 1; print; n+=1 } END { if (n!=2) exit 1 }' "$secret_free_dir/compare"
+awk -F, '
+$1=="balance" { if ($6 < -1e-9 || $6 > 1e-9) exit 1; print; b=1 }
+$1=="site" { if ($8 == "unobserved") exit 1; print; s+=1 }
+END { if (!(b && s==4)) exit 1 }' "$secret_free_dir/liner"
 python3 - "$build/drainage" <<'PY'
 import resource
 import subprocess

@@ -10,6 +10,28 @@ namespace drain {
 
 using Field = std::vector<double>;
 
+// Subcell dispersion coefficients for a reach with liner joints. Cell values are
+// the harmonic (series-resistance) average of the segments overlapping the cell;
+// face values are the harmonic mean of the two adjacent cell values, so the two
+// sides of a joint share one conservative tracer flux. A segment with zero
+// dispersion blocks the diffusive flux through its faces entirely.
+Field cell_dispersion(const Reach& reach);
+// Face coefficients, cells + 1 entries. Entry 0 and entry cells are the boundary
+// faces; on a closed loop they coincide and mix the two end cells.
+Field face_dispersion(const Reach& reach);
+
+struct SteadyState {
+    Field concentration;
+    Field face_flux;
+    double flux{};
+};
+
+// Synthetic fixture: steady state of one reach held at fixed concentrations on
+// both physical ends, with no advection. The same face coefficients as the
+// transient operator are used, so the uniform flux it settles on can be checked
+// against the independent series-resistance reference.
+SteadyState steady_dirichlet(const Reach& reach, double upstream, double downstream);
+
 struct Rates {
     Field inlet;
     Field outlet;
@@ -35,6 +57,8 @@ private:
     Field node_water_;
     Field outgoing_face_;
     Field faces_;
+    Field face_dispersion_;
+    Field peak_dispersion_;
 };
 
 class Integrator {

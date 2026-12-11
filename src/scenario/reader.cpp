@@ -169,6 +169,8 @@ private:
             read_reach(row);
         } else if (key == "site") {
             read_site(row);
+        } else if (key == "joint") {
+            read_joint(row);
         } else if (key == "initial") {
             read_initial(row);
         } else {
@@ -204,7 +206,7 @@ private:
         insert(reaches_, row[1], scenario_.reaches.size(), line_);
         scenario_.reaches.push_back({
             row[1], resolve(nodes_, row[2], line_), resolve(nodes_, row[3], line_),
-            count(row[4], cell_limit, line_), val(row, 5), val(row, 6), val(row, 7), 0
+            count(row[4], cell_limit, line_), val(row, 5), val(row, 6), val(row, 7), 0, {}, {}
         });
     }
 
@@ -216,6 +218,21 @@ private:
         insert(sites_, row[1], scenario_.sites.size(), line_);
         const auto reach = resolve(reaches_, row[2], line_);
         scenario_.sites.push_back({row[1], reach, val(row, 3), val(row, 4)});
+    }
+
+    void read_joint(const Words& row) {
+        require_size(row, 4, line_);
+        const auto reach = resolve(reaches_, row[1], line_);
+        auto& edge = scenario_.reaches[reach];
+        if (edge.joints.size() == joint_limit) {
+            fail(line_, "too many dispersion joints in " + row[1]);
+        }
+        const double position = val(row, 2);
+        if (!edge.joints.empty() && position <= edge.joints.back()) {
+            fail(line_, "joints must move downstream along " + row[1]);
+        }
+        edge.joints.push_back(position);
+        edge.joint_dispersion.push_back(val(row, 3));
     }
 
     void read_initial(const Words& row) {

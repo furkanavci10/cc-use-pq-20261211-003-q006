@@ -43,6 +43,17 @@ void connect(Scenario& s) {
         need(edge.cells >= 4 && edge.cells <= cell_limit - s.cells, "invalid reach cell budget");
         need(valid(edge.length, 0.01, 100000) && valid(edge.area, 0.001, 10000)
              && valid(edge.dispersion, 0, 1000), "invalid geometry for reach " + edge.id);
+        need(edge.joints.size() == edge.joint_dispersion.size(),
+             "joint list does not match the segment dispersion list for reach " + edge.id);
+        need(edge.joints.size() <= joint_limit, "too many dispersion joints in reach " + edge.id);
+        double seam = 0;
+        for (Index j = 0; j < edge.joints.size(); ++j) {
+            need(std::isfinite(edge.joints[j]) && edge.joints[j] > seam && edge.joints[j] < edge.length,
+                 "joint position outside reach " + edge.id);
+            need(valid(edge.joint_dispersion[j], 0, 1000),
+                 "invalid joint dispersion for reach " + edge.id);
+            seam = edge.joints[j];
+        }
         if (edge.from == edge.to) {
             need(s.nodes[edge.from].role == Role::junction &&
                  s.reaches.size() == 1 && s.nodes.size() == 1,
